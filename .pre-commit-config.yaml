@@ -1,0 +1,36 @@
+# Run `pre-commit install` once to enable these on every commit.
+# Bump pinned revs with `pre-commit autoupdate`.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+        # tsconfig.json is JSONC (allows comments) — skip strict JSON parsing.
+        exclude: (^|/)tsconfig[^/]*\.json$
+      - id: check-merge-conflict
+      - id: check-added-large-files
+
+  # Python lint + format. Keep this rev in sync with ruff in backend/requirements-dev.txt.
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.18
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+
+  # Frontend formatting. A local node hook pinned to the SAME prettier version as
+  # frontend/package.json (the deprecated mirrors-prettier lags behind), so the
+  # hook and `npm run format` never disagree. ESLint stays in CI to keep commits fast.
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier
+        language: node
+        entry: prettier --write
+        additional_dependencies: ["prettier@3.4.2"]
+        files: ^frontend/.*\.(js|jsx|ts|tsx|css|json)$
