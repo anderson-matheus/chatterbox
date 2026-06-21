@@ -1,0 +1,72 @@
+# ChatterBox PoC — sobe os 3 serviços com: docker compose up --build
+# Compose lê automaticamente o arquivo .env da raiz para os ${...} abaixo.
+services:
+  mongodb:
+    image: mongo:7
+    container_name: chatterbox-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017" # opcional, apenas para inspeção via mongosh/Compass no host
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      # depends_on só espera o container INICIAR; o healthcheck garante "query-ready".
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  backend:
+    build:
+      context: ./backend
+      # Host tem DNS só por IPv6; o sandbox isolado do BuildKit não alcança esses
+      # nameservers e o pip/npm falha com "Temporary failure in name resolution".
+      # network: host faz o build usar a rede do host (que resolve normalmente).
+      network: host
+    container_name: chatterbox-backend
+    restart: unless-stopped
+    environment:
+      # Dentro da rede do compose o Mongo é alcançado pelo NOME DO SERVIÇO, não localhost.
+      - MONGO_URL=mongodb://mongodb:27017
+      - MONGODB_DB=${MONGODB_DB:-chatterbox}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.groq.com/openai/v1}
+      - LLM_MODEL=${LLM_MODEL:-llama-3.3-70b-versatile}
+      # Ajuste fino da resposta (confiança/consistência). Padrões sensatos abaixo.
+      - LLM_TEMPERATURE=${LLM_TEMPERATURE:-0.5}
+      - LLM_MAX_TOKENS=${LLM_MAX_TOKENS:-512}
+      - LLM_TIMEOUT=${LLM_TIMEOUT:-30}
+      - LLM_MAX_RETRIES=${LLM_MAX_RETRIES:-2}
+      - INJECTION_GUARD_ENABLED=${INJECTION_GUARD_ENABLED:-true}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app # hot reload (uvicorn --reload)
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      # Mesmo motivo do backend: npm install precisa de DNS funcional durante o build.
+      network: host
+    container_name: chatterbox-frontend
+    restart: unless-stopped
+    environment:
+      # URLs usadas pelo BROWSER -> portas publicadas no host (localhost), NUNCA nomes de serviço.
+      - VITE_API_URL=${VITE_API_URL:-http://localhost:8000}
+      - VITE_WS_URL=${VITE_WS_URL:-ws://localhost:8000}
+      - CHOKIDAR_USEPOLLING=true # garante HMR através do bind-mount
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules # volume anônimo: evita que o bind-mount mascare os deps do container
+    depends_on:
+      - backend
+
+volumes:
+  mongo-data:
