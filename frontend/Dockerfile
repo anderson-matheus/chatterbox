@@ -1,5 +1,5 @@
 # Vite 5 requires Node 18+; node:20-alpine is a safe, current LTS base.
-FROM node:20-alpine
+FROM node:26-alpine
 
 WORKDIR /app
 
