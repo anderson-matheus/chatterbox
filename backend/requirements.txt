@@ -1,4 +1,4 @@
-fastapi>=0.110,<1.0
+fastapi>=0.138.0,<1.0
 uvicorn[standard]>=0.27
 # PyMongo's native async API (AsyncMongoClient) replaces Motor, which is EOL.
 pymongo>=4.9
